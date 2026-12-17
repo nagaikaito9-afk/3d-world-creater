@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🧱 3Dワールドメーカー (3DWM) v2.0.5 - UI座標カスタム×画像機能強化×明暗×形状</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+  <!-- 上部ツールバー -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">🧱</span>
+      <div>
+        <h1>3Dワールドメーカー <span class="ver-badge">3DWM v2.0.5</span></h1>
+        <span class="brand-sub">UI自由配置 × 画像機能強化 × 明暗ライティング × 多形状ブロック</span>
+      </div>
+    </div>
+
+    <div class="mode-switch">
+      <button id="btnModeCreate" class="btn btn-mode active">🛠️ 作成モード</button>
+      <button id="btnModePlay" class="btn btn-play">▶️ プレイモード</button>
+    </div>
+
+    <div class="top-actions">
+      <select id="presetSelect" class="select-box" title="プリセットワールド読込">
+        <option value="">📦 ワールド切替...</option>
+        <option value="athletic">🏃 アスレチック＆商人ショップ(2D画面)</option>
+        <option value="smash">💥 ストレス発散！破壊ルーム</option>
+        <option value="flat">⬜ まっさら平地ワールド</option>
+      </select>
+      <button id="btnAppearance" class="btn btn-secondary">🎨 テーマ・背景</button>
+      <button id="btnExportJson" class="btn btn-secondary">📤 JSON保存</button>
+      <label class="btn btn-secondary file-btn">📥 JSON読込
+        <input id="inpImportJson" type="file" accept=".json,application/json" hidden>
+      </label>
+      <button id="btnSaveWorld" class="btn btn-secondary" title="ブラウザに一時保存">💾</button>
+      <button id="btnLoadWorld" class="btn btn-secondary" title="ブラウザから読込">📂</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- 中央3Dビューポート -->
+    <main class="viewport">
+      <canvas id="worldCanvas"></canvas>
+
+      <!-- プレイモードHUD（各グループをUIブロックで2D座標へ自由移動可能！） -->
+      <div id="playHud" class="play-hud hidden">
+        <div id="hudStatsGroup" class="hud-group">
+          <div class="hud-chip hp-chip">❤️ HP: <strong id="hudHp">10 / 10</strong></div>
+          <div class="hud-chip power-chip">💪 力 (ダメージ): <strong id="hudPower">1</strong></div>
+        </div>
+        <div id="hudStatuses" class="hud-vars hud-group"></div>
+        <div id="hudVars" class="hud-vars hud-group"></div>
+        <div class="hud-tip">画面クリックでマウス固定(ESC解除) / WASD移動 / Spaceジャンプ(浮遊時は上昇) / 左クリックで殴る＆発動</div>
+      </div>
+
+      <!-- v2.0.5 画面画像オーバーレイ層（立ち絵・カットイン・ロゴ等） -->
+      <div id="imageOverlayLayer" class="image-overlay-layer hidden"></div>
+
+      <!-- 新システム：Minecraft風インベントリホットバー（プレイモード下部） -->
+      <div id="invHotbar" class="inv-hotbar hidden"></div>
+
+      <!-- RPG風セリフオーバーレイ（キャラ顔画像対応） -->
+      <div id="dialogOverlay" class="dialog-overlay hidden">
+        <div id="dialogBox" class="dialog-box">
+          <div class="dialog-prev-row">
+            <img id="dialogPortrait" class="dialog-portrait hidden" alt="">
+            <div class="dialog-prev-col">
+              <div id="dialogSpeaker" class="dialog-speaker"></div>
+              <div id="dialogText" class="dialog-text"></div>
+            </div>
+          </div>
+          <div class="dialog-next">▼ クリックまたは Enter / Space で次へ</div>
+        </div>
+      </div>
+
+      <!-- メッセージバナー -->
+      <div id="msgBanner" class="msg-banner hidden"></div>
+    </main>
+
+    <!-- 右サイドバー：作成ツール（E/Q/S/P/F切替）＆複製状態 -->
+    <aside id="createSidebar" class="sidebar sidebar-right">
+      <div class="side-sec">
+        <h3>🛠️ 作成ツール (キーで即切替)</h3>
+        <div class="tool-grid">
+          <button class="tool-btn active" data-tool="place">🧱 配置 <kbd>E</kbd></button>
+          <button class="tool-btn" data-tool="erase">🔨 削除 <kbd>Q</kbd></button>
+          <button class="tool-btn" data-tool="start">🚩 スタート <kbd>Z</kbd></button>
+          <button class="tool-btn" data-tool="program">⚙️ プログラム <kbd>P</kbd></button>
+          <button class="tool-btn tool-btn-wide" data-tool="copy">📋 複製(プログラムもコピー) <kbd>F</kbd></button>
+        </div>
+        <button id="btnOpenWp" class="btn btn-play btn-full" style="margin-top:8px;">🌍 ワールドプログラム (WP画面)
+          <kbd>X</kbd></button>
+        <button id="btnUndo" class="btn btn-secondary btn-full" style="margin-top:6px;">↩️ 元に戻す (Ctrl+Z)</button>
+      </div>
+
+      <!-- v2.0 設置ブロックの形＆大きさ設定 -->
+      <div class="side-sec">
+        <h3>📐 設置ブロックの形・大きさ</h3>
+        <div class="build-opt-grid">
+          <label>形:
+            <select id="selDefaultShape" class="select-box">
+              <option value="cube">🧊 立方体</option>
+              <option value="sphere">⚪ 丸（球）</option>
+              <option value="prism">📐 三角柱</option>
+              <option value="pyramid">🔺 四角錐</option>
+            </select>
+          </label>
+          <label>大きさ:
+            <select id="selDefaultSize" class="select-box">
+              <option value="0.5">0.5 (小)</option>
+              <option value="0.75">0.75</option>
+              <option value="1" selected>1.0 (標準)</option>
+              <option value="1.5">1.5 (大)</option>
+              <option value="2">2.0 (特大)</option>
+            </select>
+          </label>
+        </div>
+        <p class="mini-note">💡 配置中は<strong>右クリック長押し</strong>でまとめて連続設置できます！</p>
+      </div>
+
+      <!-- 複製ブロック配置中の表示 -->
+      <div id="copyBanner" class="side-sec copy-banner hidden">
+        <h3>📋 複製ブロック配置中</h3>
+        <div id="copyInfo" class="copy-info"></div>
+        <button id="btnClearCopy" class="btn btn-secondary btn-full">通常ブロックに戻す</button>
+      </div>
+
+      <div class="side-sec tips-sec">
+        <h3>📖 操作ガイド</h3>
+        <p><strong>マウス固定のままツール切替！</strong><br>
+          ・画面クリック：マウス固定（<code>ESC</code>解除）<br>
+          ・<code>W A S D</code> / <code>↑↓←→</code>：移動<br>
+          ・<code>Space</code> / <code>Shift</code>：上昇 / 下降<br>
+          ・<code>E</code> 配置 / <code>Q</code> 削除 / <code>Z</code> スタート<br>
+          ・<code>P</code> プログラム / <code>F</code> 複製 / <strong><code>X</code> WP画面</strong><br>
+          ※変数は「🌍 WP画面」でのみ作成できます。</p>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ブロック設定＆ビジュアルプログラム画面モーダル -->
+  <div id="programModal" class="modal-overlay hidden">
+    <div class="prog-modal">
+      <div class="prog-head">
+        <h2 id="progTitle">⚙️ ブロック設定＆プログラム</h2>
+        <div class="prog-head-actions">
+          <button id="btnToggleTex" class="btn btn-mini">🎨 見た目描画・画像</button>
+          <button id="btnTplPower" class="btn btn-mini">⚡ 力+1テンプレ</button>
+          <button id="btnTplJump" class="btn btn-mini">🟨 ジャンプテンプレ</button>
+          <button id="btnClearProg" class="btn btn-danger-mini">🗑️ 全消去</button>
+          <button id="btnProgCancel" class="btn btn-secondary">キャンセル</button>
+          <button id="btnProgSave" class="btn btn-play">✅ 保存して閉じる</button>
+        </div>
+      </div>
+
+      <!-- 基本設定バー（硬さ・壊れない・色・形・大きさ・明るさ） -->
+      <div id="basicSettingsBar" class="basic-settings-bar">
+        <label>❤️ 硬さ: <input id="inpBlockHp" type="number" min="1" max="999" value="3" style="width:62px;"></label>
+        <label class="chk-inline"><input id="chkUnbreakable" type="checkbox"><span>🛡️ 不壊</span></label>
+        <label>🎨 色: <input id="inpBlockColor" type="color" value="#60a5fa"></label>
+        <label>🔷 形:
+          <select id="selBlockShape">
+            <option value="cube">立方体</option>
+            <option value="sphere">丸(球)</option>
+            <option value="prism">三角柱</option>
+            <option value="pyramid">四角錐</option>
+          </select>
+        </label>
+        <label>📐 大きさ: <input id="inpBlockSize" type="number" min="0.4" max="2.0" step="0.1" value="1.0" style="width:58px;"></label>
+        <label>💡 明るさ: <input id="inpBlockLight" type="number" min="0" max="10" value="0" style="width:52px;"></label>
+      </div>
+
+      <!-- ワールド変数・アイテム・状態管理バー（WP画面専用） -->
+      <div id="wpVarBar" class="wp-var-bar hidden">
+        <div class="wp-var-create-row">
+          <strong>📦 変数作成 (WP専用):</strong>
+          <input id="inpWpVarName" type="text" placeholder="変数名 (例: coin)">
+          <select id="selWpVarType">
+            <option value="number">数値</option>
+            <option value="string">文字</option>
+            <option value="boolean">ON/OFF</option>
+          </select>
+          <input id="inpWpVarInit" type="text" value="0" style="width:76px;" title="初期値">
+          <label class="chk-inline"><input id="chkWpVarVis" type="checkbox" checked><span>👁️表示</span></label>
+          <button id="btnWpAddVar" class="btn btn-play">＋ 変数を作成</button>
+        </div>
+        <div id="wpVarList" class="wp-var-list"></div>
+      </div>
+
+      <!-- ブロック見た目描画＆1面ずつ画像読込パネル -->
+      <div id="texPanel" class="tex-panel hidden">
+        <div class="tex-controls">
+          <label>対象面:
+            <select id="texFaceSelect"></select>
+          </label>
+          <label>ペン色:
+            <input id="texBrushColor" type="color" value="#ffffff">
+          </label>
+          <label>太さ:
+            <select id="texBrushSize">
+              <option value="1">1px</option>
+              <option value="2">2px</option>
+              <option value="3">3px</option>
+            </select>
+          </label>
+          <button id="btnTexFill" class="btn btn-mini">🪣 塗りつぶし</button>
+          <button id="btnTexClear" class="btn btn-danger-mini">リセット</button>
+          <label class="btn btn-mini file-btn">🖼️ この面に画像読込
+            <input id="texFileInput" type="file" accept="image/*" hidden>
+          </label>
+          <button id="btnCloseTex" class="btn btn-secondary">閉じる</button>
+        </div>
+        <div class="tex-canvas-row">
+          <canvas id="texCanvas" width="160" height="160"></canvas>
+          <div class="tex-hint">16×16ピクセルで自由に描画できます。「全面(6面一括)」で全6面へ一括適用、または「上面/前面/右面...」を選んで1面ずつ別々の絵や画像を貼れます！</div>
+        </div>
+      </div>
+
+      <div class="prog-body">
+        <!-- 左：42種ブロックパレット -->
+        <aside class="prog-palette-wrap">
+          <div id="progCatTabs" class="prog-cat-tabs"></div>
+          <div id="progPalette" class="prog-palette"></div>
+        </aside>
+
+        <!-- 中央：ノード配線キャンバス（ノードクリックで大画面設定モーダルが開く） -->
+        <div class="prog-canvas-wrap">
+          <canvas id="progCanvas"></canvas>
+          <div class="prog-canvas-guide">💡 左からドラッグでブロック配置｜ピンをドラッグで配線｜<strong>ブロックをクリックすると大画面で設定できます！</strong>｜右クリックで削除
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 大画面ブロック詳細設定モーダル（右下小窓を廃止して見やすく中央大画面化！） -->
+  <div id="nodeSettingsModal" class="modal-overlay hidden" style="z-index: 260;">
+    <div class="node-settings-modal">
+      <div class="prog-head">
+        <h2 id="nodeModalTitle">🔧 ブロック設定</h2>
+        <button id="btnDeleteNodeModal" class="btn btn-danger-mini">🗑️ このブロックを削除</button>
+      </div>
+      <div id="nodeModalDesc" class="node-modal-desc"></div>
+      <div id="progNodeInspector" class="node-modal-body"></div>
+      <div class="node-modal-foot">
+        <button id="btnCloseNodeModal" class="btn btn-play">✅ 設定を閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scratch風 2Dプログラムエディタモーダル -->
+  <div id="screen2dEditorModal" class="modal-overlay hidden">
+    <div class="s2d-modal">
+      <div class="prog-head">
+        <h2>🎮 2Dプログラム画面 (Scratch風スプライト＆ブロック)</h2>
+        <div class="prog-head-actions">
+          <button id="btnS2dTest" class="btn btn-play">▶️ この場でテスト</button>
+          <button id="btnS2dTplShop" class="btn btn-mini">🏪 ショップテンプレ</button>
+          <button id="btnS2dTplGame" class="btn btn-mini">🎮 ミニゲームテンプレ</button>
+          <button id="btnS2dCancel" class="btn btn-secondary">キャンセル</button>
+          <button id="btnS2dSave" class="btn btn-mode">✅ 2D画面を保存</button>
+        </div>
+      </div>
+      <div class="basic-settings-bar">
+        <label>画面タイトル: <input id="s2dTitleInput" type="text" value="🏪 商人のショップ"></label>
+        <label>背景色: <input id="s2dBgInput" type="color" value="#0f172a"></label>
+        <span class="std-var-note">①左でスプライトを選ぶ → ②中央でドラッグ配置 → ③右でブロックを追加 → ④「▶️ この場でテスト」で確認！</span>
+      </div>
+      <div class="s2d-body">
+        <aside class="s2d-left">
+          <div class="s2d-sec-head">
+            <strong>🧩 スプライト一覧</strong>
+            <div>
+              <button id="btnS2dAddSp" class="btn btn-mini">＋追加</button>
+              <button id="btnS2dDelSp" class="btn btn-danger-mini">削除</button>
+            </div>
+          </div>
+          <div id="s2dSpriteList" class="s2d-sp-list"></div>
+          <div class="s2d-sec-head" style="margin-top:8px;"><strong>🎨 スプライト設定</strong></div>
+          <div id="s2dSpriteProps" class="s2d-props"></div>
+        </aside>
+        <div class="s2d-center">
+          <div class="s2d-stage-hint">ステージ（スプライトをドラッグして位置調整）</div>
+          <canvas id="s2dEditCanvas" width="640" height="400"></canvas>
+        </div>
+        <aside class="s2d-right">
+          <div class="s2d-sec-head"><strong>⚡ スプライトのブロック</strong></div>
+          <div id="s2dScriptArea" class="s2d-script-area"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- テーマカラー＆ワールド背景カスタマイズモーダル -->
+  <div id="appearanceModal" class="modal-overlay hidden" style="z-index: 250;">
+    <div class="node-settings-modal">
+      <div class="prog-head">
+        <h2>🎨 テーマカラー ＆ ワールド背景設定</h2>
+        <button id="btnCloseAppearance" class="btn btn-play">✅ 完了</button>
+      </div>
+      <div class="node-modal-body">
+        <div class="appear-sec">
+          <h3>🖌️ UIテーマカラー</h3>
+          <div class="appear-preset-row">
+            <button class="btn btn-mini theme-preset-btn" data-theme="dark">🌙 ダークネイビー</button>
+            <button class="btn btn-mini theme-preset-btn" data-theme="light">☀️ ライト</button>
+            <button class="btn btn-mini theme-preset-btn" data-theme="cyber">⚡ サイバー</button>
+            <button class="btn btn-mini theme-preset-btn" data-theme="forest">🌲 フォレスト</button>
+            <button class="btn btn-mini theme-preset-btn" data-theme="sunset">🌇 サンセット</button>
+          </div>
+          <label class="large-insp-field" style="margin-top:10px; max-width:220px;">
+            <span>アクセントカラー</span>
+            <input id="inpThemeAccent" type="color" value="#38bdf8">
+          </label>
+        </div>
+
+        <div class="appear-sec" style="margin-top:18px;">
+          <h3>🌍 ワールドタイプ ＆ プレイヤータイプ</h3>
+          <div class="large-insp-grid">
+            <label class="large-insp-field">
+              <span>ワールドタイプ</span>
+              <select id="selWorldType">
+                <option value="normal">☀️ 通常（見やすい均等表示）</option>
+                <option value="lighting">💡 明暗（光と影あり・明るさブロック発光）</option>
+              </select>
+            </label>
+            <label class="large-insp-field">
+              <span>プレイヤータイプ</span>
+              <select id="selPlayerType">
+                <option value="normal">🚶 通常（重力あり歩行＆ジャンプ）</option>
+                <option value="fly">🕊️ 浮遊（作成モードのように自由飛行）</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="appear-sec" style="margin-top:18px;">
+          <h3>🌌 3Dワールド背景（JSONにも保存されます）</h3>
+          <div class="appear-preset-row">
+            <button class="btn btn-mini sky-preset-btn" data-sky="night">🌌 夜空</button>
+            <button class="btn btn-mini sky-preset-btn" data-sky="day">☀️ 青空</button>
+            <button class="btn btn-mini sky-preset-btn" data-sky="sunset">🌇 夕焼け</button>
+            <button class="btn btn-mini sky-preset-btn" data-sky="cyber">🌃 サイバー空間</button>
+            <button class="btn btn-mini sky-preset-btn" data-sky="lava">🌋 溶岩洞窟</button>
+            <button class="btn btn-mini sky-preset-btn" data-sky="white">☁️ 白空間</button>
+          </div>
+          <div class="large-insp-grid" style="margin-top:10px;">
+            <label class="large-insp-field"><span>空の上色</span><input id="inpSkyTop" type="color" value="#0b132b"></label>
+            <label class="large-insp-field"><span>空の中間色</span><input id="inpSkyMid" type="color"
+                value="#1b2a4a"></label>
+            <label class="large-insp-field"><span>地平線色</span><input id="inpSkyBot" type="color" value="#0f172a"></label>
+            <label class="chk-inline" style="align-self:end; padding-bottom:8px;">
+              <input id="chkSkyStars" type="checkbox" checked>
+              <span>✨ 星空を表示する</span>
+            </label>
+          </div>
+          <div class="appear-preset-row" style="margin-top:10px; align-items:center;">
+            <label class="btn btn-mini file-btn">🖼️ ワールド背景画像を読込
+              <input id="inpSkyBgImage" type="file" accept="image/*" hidden>
+            </label>
+            <button id="btnClearSkyBgImage" class="btn btn-danger-mini">背景画像を解除</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- プレイモード用 2D画面モーダル -->
+  <div id="screen2dPlayModal" class="modal-overlay hidden">
+    <div class="s2d-play-box">
+      <div class="prog-head">
+        <h2 id="s2dPlayTitle">🎮 2D画面</h2>
+        <div id="s2dPlayHud" class="s2d-play-hud"></div>
+        <button id="btnS2dPlayClose" class="btn btn-secondary">✕ 閉じる (ESC)</button>
+      </div>
+      <canvas id="s2dPlayCanvas" width="640" height="400"></canvas>
+    </div>
+  </div>
+
+  <script src="js/screen2d.js"></script>
+  <script src="js/world_data.js"></script>
+  <script src="js/node_blocks.js"></script>
+  <script src="js/program_editor.js"></script>
+  <script src="js/engine3d.js"></script>
+  <script src="js/app.js"></script>
+</body>
+
+</html>
